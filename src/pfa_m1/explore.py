@@ -39,11 +39,11 @@ NOMS_PRODUITS = {
 
 NOM_MARCHES = {
     "Beyla": "Beyla",
-    "Boké": "Boké",
+    "Boke": "Boké",
     "Conakry-Madina": "Madina (Conakry)",
     "Dibida (Kankan)": "Dibida (Kankan)",
     "Faranah": "Faranah",
-    "Grand Marché (Nzerekore)": "Grand marché (Nzérékoré)",
+    "Grand marché (Nzerekore)": "Grand marché (Nzérékoré)",
     "Gueckedou": "Guéckédou",
     "Kissidougou": "Kissidougou",
     "Koundara": "Koundara",
@@ -85,8 +85,81 @@ def indice_global(indices):
 
 
 def hausse_par_produit(indices):
-    """Hausse totale e,tre le premier et le dernier mois, en %."""
+    """Hausse totale entre le premier et le dernier mois, en %."""
     return (indices.iloc[-1] - 100).sort_values()
+
+
+# --- Saisonnalité -----------------------------------------------------------
+
+def grille_log(df):
+    """Une ligne par mois, une colonne par série, en log du prix."""
+    return np.log(df.pivot(index="date", columns="serie", values="price"))
+
+
+def moyenne_mobile_2x12(grille):
+    """Moyenne sur 13 mois centrés, les deux bouts comptant pour moitié."""
+    return grille.rolling(12).mean().rolling(2).mean().shift(-6)
+
+
+def profil_saisonnier(df):
+    """Écart moyen à la tendance, par produit et par mois de l'année (en %)."""
+    lg = grille_log(df)
+    ecart = (lg - moyenne_mobile_2x12(lg)).stack().dropna()
+    ecart = ecart.rename("ecart").reset_index()
+    produits = df[["serie", "produit"]].drop_duplicates()
+    ecart = ecart.merge(produits, on="serie")
+    ecart["mois"] = ecart["date"].dt.month
+    return ecart.groupby(["produit", "mois"])["ecart"].mean().unstack() * 100
+
+
+def amplitude_saisonniere(profil):
+    """Écart entre le mois le plus cher et le moins cher de l'année."""
+    return (profil.max(axis=1) - profil.min(axis=1)).sort_values()
+
+
+# --- Marchés ----------------------------------------------------------------
+
+def ecart_marches(df, debut=DEBUT_COMMUN):
+    """Écart moyen de chaque marché au prix médian des 12 marchés, en %."""
+    d = df[df["date"] >= debut].copy()
+    mediane = d.groupby(["date", "produit"])["price"].transform("median")
+    d["ecart"] = np.log(d["price"] / mediane)
+    moyenne = d.groupby("marche")["ecart"].mean()
+    return ((np.exp(moyenne) - 1) * 100).sort_values()
+
+
+def dispersion_produits(df, debut=DEBUT_COMMUN):
+    """Prix du marché le plus cher divisé par celui du moins cher (médiane des mois)."""
+    d = df[df["date"] >= debut]
+    par_mois = d.groupby(["produit", "date"])["price"]
+    rapport = par_mois.max() / par_mois.min()
+    return rapport.groupby("produit").median().sort_values()
+
+
+# --- Variations d'un mois à l'autre -----------------------------------------
+
+def variations(df):
+    """Ajoute la variation du log du prix par rapport au mois précédent de la même série."""
+    d = df.sort_values(["serie", "date"]).copy()
+    d["variation"] = np.log(d["price"]).groupby(d["serie"]).diff()
+    return d.dropna(subset=["variation"])
+
+
+def part_inchangee(var):
+    """Part des mois où le prix ne bouge pas, par produit, en %."""
+    inchange = var["variation"] == 0
+    return (inchange.groupby(var["produit"]).mean() * 100).sort_values()
+
+
+def variation_mediane(var):
+    """Variation médiane de toutes les séries, mois par mois, en %."""
+    return var.groupby("date")["variation"].median() * 100
+
+
+def gros_mouvements(var, seuil=1.5):
+    """Nombre de séries dont le prix est multiplié ou divisé par au moins `seuil`, mois par mois."""
+    gros = var["variation"].abs() > np.log(seuil)
+    return gros.groupby(var["date"]).sum()
 
 
 # --- Figures ----------------------------------------------------------------
@@ -129,10 +202,78 @@ def fig_hausse_produits(indices):
     ax.barh(hausse.index, hausse.values, color=BLEU, height=0.7)
     for y, v in enumerate(hausse.values):
         ax.text(v + 3, y, f"+{v:.0f} %", va="center", fontsize=8, color=TEXTE_2)
-    ax.set_xlabel("Hausse du prix médian entre octobre 2020et août 2026 (en %)", fontsize=9, color=TEXTE_2)
+    ax.set_xlabel("Hausse du prix médian entre octobre 2020 et août 2026 (en %)", fontsize=9, color=TEXTE_2)
     ax.set_title("Hausse des prix par produit", loc="left", color=TEXTE, fontsize=11)
     _style(ax)
     ax.grid(axis="y", visible=False)
     ax.grid(axis="x", color="#e6e6e6", linewidth=0.8)
     _enregistrer(fig, "fig2_hausse_produits.png")
+    return fig
+
+
+MOIS = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"]
+
+
+def fig_saisonnalite(profil):
+    ordre = amplitude_saisonniere(profil).index
+    profil = profil.loc[ordre]
+    borne = np.abs(profil.values).max()
+    couleurs = LinearSegmentedColormap.from_list("saison", [BLEU, "white", ORANGE])
+    fig, ax = plt.subplots(figsize=(7, 7))
+    image = ax.imshow(profil, cmap=couleurs, vmin=-borne, vmax=borne, aspect="auto")
+    ax.set_xticks(range(12), MOIS)
+    ax.set_yticks(range(len(profil)), profil.index)
+    ax.tick_params(colors=TEXTE_2, labelsize=9, length=0)
+    for cote in ax.spines.values():
+        cote.set_visible(False)
+    barre = fig.colorbar(image, ax=ax, shrink=0.6)
+    barre.set_label("Écart à la tendance (en %)", color=TEXTE_2, fontsize=9)
+    barre.outline.set_visible(False)
+    ax.set_title("Saisonnalité des prix, du moins au plus saisonnier", loc="left", color=TEXTE, fontsize=11)
+    _enregistrer(fig, "fig3_saisonnalite.png")
+    return fig
+
+
+def fig_marches(df):
+    tout = ecart_marches(df)
+    recent = ecart_marches(df, debut="2024-02-01").loc[tout.index]
+    fig, ax = plt.subplots(figsize=(7, 5))
+    ax.barh(tout.index, tout.values, color=BLEU, height=0.6, label="Octobre 2020 à août 2026")
+    ax.scatter(recent.values, recent.index, color=ORANGE, zorder=3, label="Depuis février 2024")
+    ax.axvline(0, color=GRIS, linewidth=1)
+    ax.set_xlabel("Écart au prix médian des 12 marchés (en %)", fontsize=9, color=TEXTE_2)
+    ax.set_title("Marchés plus chers et moins chers que la médiane", loc="left", color=TEXTE, fontsize=11)
+    ax.legend(frameon=False, fontsize=9, loc="lower right")
+    _style(ax)
+    ax.grid(axis="y", visible=False)
+    ax.grid(axis="x", color="#e6e6e6", linewidth=0.8)
+    _enregistrer(fig, "fig4_marches.png")
+    return fig
+
+
+def fig_volatilite(var):
+    part = part_inchangee(var)
+    fig, ax = plt.subplots(figsize=(7, 6))
+    ax.barh(part.index, part.values, color=BLEU, height=0.7)
+    for y, v in enumerate(part.values):
+        ax.text(v + 1, y, f"{v:.0f} %", va="center", fontsize=8, color=TEXTE_2)
+    ax.set_xlabel("Part des mois où le prix ne change pas (en %)", fontsize=9, color=TEXTE_2)
+    ax.set_title("Des prix qui bougent rarement d'un mois à l'autre", loc="left", color=TEXTE, fontsize=11)
+    _style(ax)
+    ax.grid(axis="y", visible=False)
+    ax.grid(axis="x", color="#e6e6e6", linewidth=0.8)
+    _enregistrer(fig, "fig5_volatilite.png")
+    return fig
+
+
+def fig_chocs(var, debut=DEBUT_COMMUN):
+    med = variation_mediane(var).loc[debut:]
+    couleurs = [ORANGE if abs(v) >= 3 else BLEU for v in med.values]
+    fig, ax = plt.subplots(figsize=(8, 4))
+    ax.bar(med.index, med.values, width=25, color=couleurs)
+    ax.axhline(0, color=GRIS, linewidth=1)
+    ax.set_ylabel("Variation médiane des 240 séries (en %)", color=TEXTE_2, fontsize=9)
+    ax.set_title("Mois où tous les prix bougent ensemble", loc="left", color=TEXTE, fontsize=11)
+    _style(ax)
+    _enregistrer(fig, "fig6_chocs.png")
     return fig
