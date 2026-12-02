@@ -2,7 +2,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import matplotlib as plt
 
 # --- Constantes -------------------------------------------------------------
 
@@ -13,25 +12,28 @@ DOSSIER_PROPRE = RACINE / "data" / "clean"
 COLONNES = ["date", "admin1", "admin2", "market", "commodity", "unit", "price"]
 CLE_SERIE = ["market", "commodity", "unit"]
 
-SEUIL_PIC = 3.0 # un point aberrant vaut au moins 3 fois ses voisins (ou 3 fois moins)
-SEUIL_VOISINS = 1.5 # les deux voisins doivent être proches entre eux
-MAX_TROU = 2 # on n'interpole que les trous de 2 mois au plus
-MAX_RETARD = 3 # dernier relevé au plus 3 mois avant la fin des données
-MIN_MOIS = 60 # au moins 60 mois continus à la fin de la série
+SEUIL_PIC = 3.0  # un point aberrant vaut au moins 3 fois ses deux voisins (ou 3 fois moins)
+SEUIL_VOISINS = 1.5  # les deux voisins doivent être proches entre eux
+MAX_TROU = 2  # on n'interpole que les trous de 2 mois au plus
+MAX_RETARD = 3  # dernier relevé au plus 3 mois avant la fin des données
+MIN_MOIS = 60  # au moins 60 mois continus à la fin de la série
 
 # --- Étapes du nettoyage ----------------------------------------------------
 
 def charger_brut(chemin=FICHIER_BRUT):
+    """Lit le fichier brut en ne gardant que les colonnes utiles."""
     return pd.read_csv(chemin, usecols=COLONNES, parse_dates=["date"])
 
 
 def corriger_admin1(df):
+    """Range les marchés de Conakry dans une région « Conakry » au lieu de Kindia."""
     df = df.copy()
     df.loc[df["admin2"] == "Conakry", "admin1"] = "Conakry"
     return df
 
 
 def reperer_pics(df):
+    """Marque les pics et creux isolés (`aberrant`) et les derniers relevés suspects (`a_surveiller`)."""
     df = df.sort_values(CLE_SERIE + ["date"]).reset_index(drop=True)
 
     prix_series = df.groupby(CLE_SERIE)["price"]
@@ -52,12 +54,14 @@ def reperer_pics(df):
 
 
 def ajouter_id_serie(df):
+    """Ajoute la colonne `serie`, par exemple « Beyla | Maize | KG »."""
     df = df.copy()
     df["serie"] = df["market"] + " | " + df["commodity"] + " | " + df["unit"]
     return df
 
 
 def passer_en_grille(df):
+    """Une ligne par mois, une colonne par série : les mois sans relevé deviennent des cases vides."""
     df = df.copy()
     df["mois"] = df["date"].dt.to_period("M").dt.to_timestamp()
     grille = df.pivot(index="mois", columns="serie", values="price")
@@ -65,11 +69,13 @@ def passer_en_grille(df):
 
 
 def longueur_des_trous(manquant):
+    """Pour chaque case vide d'une colonne, la longueur du trou dont elle fait partie."""
     bloc = (~manquant).cumsum()
     return manquant.groupby(bloc).transform("sum")
 
 
 def interpoler(grille):
+    """Comble en log les trous de `MAX_TROU` mois au plus, entre deux relevés."""
     log_rempli = np.log(grille).interpolate(limit_area="inside")
     taille_trou = grille.isna().apply(longueur_des_trous)
     valeurs_ajoutees = np.exp(log_rempli).where(taille_trou <= MAX_TROU)
@@ -77,6 +83,7 @@ def interpoler(grille):
 
 
 def selectionner(grille_remplie, grille_brute):
+    """Garde les séries encore relevées, coupées après leur dernier trou, si elles font `MIN_MOIS` mois ou plus."""
     fin_donnees = grille_remplie.index.max()
     limite_activite = fin_donnees - pd.DateOffset(months=MAX_RETARD)
 
@@ -109,6 +116,7 @@ def selectionner(grille_remplie, grille_brute):
 
 
 def faire_catalogue(prix_propres, df):
+    """Une ligne par série retenue : début, fin, nombre de mois et de points interpolés, lieu."""
     infos = df[["serie", "market", "commodity", "unit", "admin1", "admin2"]].drop_duplicates("serie")
     fenetres = prix_propres.groupby("serie").agg(
         debut=("date", "min"),
@@ -120,6 +128,7 @@ def faire_catalogue(prix_propres, df):
 
 
 def main():
+    """Enchaîne toutes les étapes et écrit les quatre fichiers de `data/clean/`."""
     df = charger_brut()
     df = corriger_admin1(df)
     df = reperer_pics(df)
@@ -133,7 +142,7 @@ def main():
     grille_remplie = interpoler(grille_brute)
     prix_propres = selectionner(grille_remplie, grille_brute)
     catalogue = faire_catalogue(prix_propres, df)
-    prix_propres = prix_propres.merge(catalogue[["serie", "market", "commodity", "unit", "admin1", "admin2",]], on="serie")
+    prix_propres = prix_propres.merge(catalogue[["serie", "market", "commodity", "unit", "admin1", "admin2"]], on="serie")
 
     DOSSIER_PROPRE.mkdir(parents=True, exist_ok=True)
     prix_propres.to_csv(DOSSIER_PROPRE / "prix_propres.csv", index=False)
@@ -141,16 +150,13 @@ def main():
     journal.to_csv(DOSSIER_PROPRE / "journal_suppressions.csv", index=False)
     surveillance.to_csv(DOSSIER_PROPRE / "surveillance_derniers.csv", index=False)
 
-    print(f"{len(journal)} point aberrant supprimés")
-    print(f"{len(surveillance)} derniers relevés à surveiller")
-    print(f"{catalogue['serie'].nunique()} série retenues sur {grille_brute.shape[1]}")
-    print(f"{catalogue['market'].nunique()} marchés, {catalogue['commodity'].nunique()} produits")
-    print(f"fenêtres de {catalogue['nb_mois'].min()} à {catalogue['nb_mois'].max()} mois")
-    print(f"{prix_propres['interpole'].mean():.1%} de point interpolés")
+    print(f"Points aberrants supprimés : {len(journal)}")
+    print(f"Derniers relevés à surveiller : {len(surveillance)}")
+    print(f"Séries retenues : {len(catalogue)} sur {grille_brute.shape[1]}")
+    print(f"Marchés et produits retenus : {catalogue['market'].nunique()} marchés, {catalogue['commodity'].nunique()} produits")
+    print(f"Longueur des séries retenues : de {catalogue['nb_mois'].min()} à {catalogue['nb_mois'].max()} mois")
+    print(f"Part des prix interpolés : {prix_propres['interpole'].mean():.1%}")
 
 
 if __name__ == "__main__":
     main()
-
-     
-
