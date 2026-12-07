@@ -1,0 +1,5 @@
+modele,MAE (GNF),MAPE (%),MASE,MAPE hors chocs (%),MASE hors chocs
+Naïf,757.56,4.31,0.93,3.58,0.77
+ETS,948.37,5.5,1.12,4.89,0.98
+Forêt aléatoire,917.51,5.34,1.15,4.72,1.01
+Naïf saisonnier,2978.75,17.01,3.66,16.94,3.68

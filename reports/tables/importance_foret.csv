@@ -1,0 +1,10 @@
+variable,hausse_erreur,part_mdi
+produit (numéro),0.035,3.952
+retard 12,0.018,6.93
+retard 3,0.018,6.493
+retard 1,0.016,26.8
+retard 2,0.016,8.914
+mois,-0.0,4.872
+marché (numéro),-0.001,3.576
+moyenne des 12 derniers mois,-0.024,15.149
+moyenne des 6 derniers mois,-0.084,23.313
