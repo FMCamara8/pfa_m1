@@ -1796,6 +1796,7 @@ dependencies = [
     { name = "mlforecast" },
     { name = "pandas" },
     { name = "scikit-learn" },
+    { name = "scipy" },
     { name = "statsforecast" },
 ]
 
@@ -1810,6 +1811,7 @@ requires-dist = [
     { name = "mlforecast", specifier = ">=1.0.2" },
     { name = "pandas", specifier = ">=3.1.1" },
     { name = "scikit-learn", specifier = ">=1.9.1" },
+    { name = "scipy", specifier = ">=1.15.3" },
     { name = "statsforecast", specifier = ">=2.0.3" },
 ]
 

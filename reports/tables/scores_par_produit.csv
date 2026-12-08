@@ -1,0 +1,21 @@
+produit,Naïf,ETS,Forêt aléatoire,meilleur,foret_bat_ets,mape_naif
+Sel,0.15,0.19,0.3,Naïf,False,0.72
+Riz local,0.53,0.72,0.74,Naïf,False,1.81
+Sucre,0.76,0.89,1.06,Naïf,False,2.33
+Pain,1.9,2.24,2.58,Naïf,False,2.56
+Riz importé,0.9,1.11,1.16,Naïf,False,2.59
+Poisson séché,0.64,0.76,0.75,Naïf,True,3.53
+Viande de bœuf,2.32,2.76,2.87,Naïf,False,4.09
+Huile de palme,0.77,0.88,0.88,Naïf,False,4.4
+Poisson frais,1.09,1.14,1.17,Naïf,False,4.52
+Oignons importés,0.45,0.59,0.54,Naïf,True,4.65
+Arachides décortiquées,0.71,0.9,0.78,Naïf,True,4.78
+Niébé blanc,0.94,0.97,1.07,Naïf,False,4.9
+Huile végétale,1.15,1.35,1.36,Naïf,False,5.27
+Maïs,0.77,0.9,0.9,Naïf,False,5.4
+Gari,1.07,1.35,1.33,Naïf,True,5.46
+Fonio,0.98,1.14,1.05,Naïf,True,5.6
+Pommes de terre,0.72,1.02,0.91,Naïf,True,5.64
+Tomates,0.73,0.97,0.92,Naïf,True,5.75
+Piment rouge sec,1.22,1.43,1.48,Naïf,False,5.89
+Aubergines,0.88,1.09,1.13,Naïf,False,6.22
