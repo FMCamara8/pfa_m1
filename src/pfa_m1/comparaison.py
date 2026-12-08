@@ -4,7 +4,7 @@ from scipy.stats import wilcoxon
 
 from pfa_m1.explore import BLEU, GRIS, ORANGE, TEXTE, TEXTE_2, _enregistrer, _style
 from pfa_m1.foret import VERT, lire_previsions
-from pfa_m1.validation import DOSSIER_TABLES, ajouter_erreurs, echelle_mase, scores_par_serie
+from pfa_m1.validation import DOSSIER_TABLES, ajouter_erreurs, scores_par_serie
 
 # --- Constantes -------------------------------------------------------------
 
@@ -77,7 +77,7 @@ def scores_par_groupe(err, echelle, groupe):
 # --- Figure -----------------------------------------------------------------
 
 def fig_par_produit(par_produit):
-    """Figure 11 : MASE des trois modèles pour chaque produit, du produit le plus facile au plus difficile."""    
+    """Figure 11 : MASE des trois modèles pour chaque produit, du produit le plus facile au plus difficile."""
     t = par_produit.iloc[::-1]  # le produit le plus facile en haut
     fig, ax = plt.subplots(figsize=(7, 6))
     for modele in MODELES:

@@ -29,7 +29,7 @@ RETARDS = [1, 2, 3, 12]  # variations des trois derniers mois et du même mois l
 FENETRES = [6, 12]  # moyennes des variations sur les 6 et les 12 derniers mois
 VARIABLES_FIXES = ["produit", "marche"]  # ne changent pas d'un mois à l'autre dans une série
 
-N_ARBRES = 500  # pas réglé : ajouter des arbres ne dégrade jamais la forêt (Probst et Boulesteix, 2018)
+N_ARBRES = 500  # pas réglé : en régression, plus d'arbres ne fait pas monter l'erreur attendue (Probst et Boulesteix, 2018)
 N_JOBS = -1  # tous les cœurs du processeur ; mettre 1 si le calcul bloque sous Windows
 
 # Réglage : validation glissante sur les 12 mois qui précèdent le test, août 2024 exclu (recopie de juillet)
@@ -131,7 +131,7 @@ def regler_foret(series):
         print(f"Variables {part:.2f}, feuilles de {taille} : MASE {lignes[-1]['mase']:.3f}")
     tableau = pd.DataFrame(lignes).sort_values("mase").reset_index(drop=True)
     DOSSIER_TABLES.mkdir(parents=True, exist_ok=True)
-    tableau.round(3).to_csv(DOSSIER_TABLES / "reglage_foret.csv", index=False)
+    tableau.round({"mape": 3, "mase": 3}).to_csv(DOSSIER_TABLES / "reglage_foret.csv", index=False)  # part exacte (1/3)
     return tableau
 
 
